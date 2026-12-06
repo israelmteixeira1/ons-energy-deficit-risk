@@ -2,16 +2,16 @@ version: 2
 
 models:
   - name: stg_balanco_energia_subsistema
-    description: "Modelo de staging para o balanço de energia por subsistema no ano de 2025."
+    description: "Balanço de energia por subsistema e instante, 2023 a 2025."
     tests:
       - not_null:
           column_name: ID_SUBSISTEMA
       - not_null:
           column_name: DIN_INSTANTE
-      - unique:
-          column_name: ID_SUBSISTEMA
-      - unique:
-          column_name: DIN_INSTANTE
+      # Hipótese de grão horário: confirmar duplicatas nas fontes Snowflake.
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [ID_SUBSISTEMA, DIN_INSTANTE]
       - dbt_utils.expression_is_true:
           expression: "VAL_CARGA >= 0"
       - dbt_utils.expression_is_true:
