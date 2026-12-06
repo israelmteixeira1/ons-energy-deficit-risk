@@ -59,8 +59,9 @@ O alvo é `NIVEL_RISCO_CATEGORIA2`, **rederivado por regra** a partir do quantil
 
 Distribuição de classes resultante: `Baixo 49,9%`, `Medio 30,1%`, `Alto 20,0%`.
 
-> A coluna oficial do ONS `NIVEL_RISCO_CATEGORIA` é lida na query, mas **não** é usada
-> como alvo. O modelo aprende a regra de quantil acima, não a metodologia oficial do ONS.
+> A coluna `NIVEL_RISCO_CATEGORIA`, derivada no modelo dbt do projeto, é lida na query,
+> mas **não** é usada como alvo. O modelo aprende a regra de quantil acima, não uma
+> classificação oficial do ONS.
 
 ## Features (34)
 
@@ -139,7 +140,8 @@ novo modelo e nova validação.
 
 Ressalva adicional: a célula de comparação do notebook avaliou
 `RandomForest(n_estimators=900, max_depth=6)`, enquanto o artefato publicado carrega os
-parâmetros selecionados pelo grid search temporal (`600/8/5/sqrt`). As métricas acima
+parâmetros (`600/8/5/sqrt`) observados no artefato. A origem desses parâmetros na busca
+não foi comprovada: a célula do grid não contém saída registrada. As métricas acima
 **não** foram medidas especificamente sobre o artefato publicado.
 
 ## Limitações
@@ -201,10 +203,9 @@ pip install -r app/requirements.txt
 
 > ⚠️ **Colisão de nome de arquivo ao reexecutar o notebook.** A célula de comparação de
 > modelos faz `joblib.dump(model, "modelo_RandomForest.joblib")` com os parâmetros
-> `n_estimators=900, max_depth=6` — o **mesmo nome** do artefato publicado, que carrega os
-> parâmetros selecionados pelo grid search temporal (`600/8/5/sqrt`). Reexecutar o notebook
-> sobrescreve o artefato publicado por um modelo diferente. Renomeie a saída antes de
-> reexecutar.
+> `n_estimators=900, max_depth=6` — o **mesmo nome** do artefato publicado, que possui
+> parâmetros diferentes (`600/8/5/sqrt`). Se executado no mesmo diretório do artefato,
+> o notebook pode sobrescrevê-lo. Configure outro caminho antes de reexecutar.
 
 **Auditoria do artefato e checagem de paridade** (sem dependências além das pinadas):
 

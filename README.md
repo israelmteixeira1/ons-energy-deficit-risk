@@ -1,8 +1,15 @@
 # ONS Energy Deficit Risk
 
-Classificação de risco de déficit energético para o **subsistema SE** do setor elétrico
-brasileiro (ONS — Operador Nacional do Sistema Elétrico), combinando modelagem de dados
-com dbt Core sobre Snowflake e um modelo de Machine Learning servido em Streamlit.
+Trabalho interdisciplinar de pós-graduação que explora o uso de **engenharia de dados e
+machine learning no setor elétrico brasileiro**. O objetivo acadêmico foi investigar se
+dados do ONS, combinados a informações climáticas, poderiam apoiar a identificação
+antecipada de condições associadas a um possível déficit de energia.
+
+Para isso, o projeto reúne ingestão e transformação de dados, engenharia de atributos,
+experimentos de classificação e uma aplicação Streamlit. O artefato publicado utiliza
+**Random Forest** para classificar faixas experimentais do intercâmbio elétrico no
+Sudeste. Essas faixas são um indicador indireto definido no estudo — **não representam
+registros de falta de energia nem uma previsão validada de apagões ou déficit físico**.
 
 [![CI](https://github.com/israelmteixeira1/ons-energy-deficit-risk/actions/workflows/dbt-ci.yml/badge.svg)](https://github.com/israelmteixeira1/ons-energy-deficit-risk/actions/workflows/dbt-ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -11,8 +18,8 @@ com dbt Core sobre Snowflake e um modelo de Machine Learning servido em Streamli
 
 ## Problem
 
-Balanço de energia do Sistema Elétrico Nacional é definido por uma rede de hidrelias,
-termelegas, eólicas e solares cuyo déficit é função simultânea de:
+Balanço de energia do Sistema Elétrico Nacional é definido por uma rede de hidrelétricas,
+termelétricas, eólicas e solares, cujo déficit depende simultaneamente de:
 
 - **demanda** (carga diária),
 - **disponibilidade de geração** (fator de capacidade, geradores térmicos),
@@ -33,12 +40,12 @@ não comprova disponibilidade dos dados no instante da previsão.
 | ONS | Balanço de energia, EAR/ENA diários, disponibilidade de usinas, geração térmica despachada, fator de capacidade, restrição fotovoltaica | Snowflake `LAB_ONS.RAW_ONS` → `LAB_ONS.CORE_ONS` |
 | INMET | Precipitação, temperatura, umidade, vento (CSV horário) | S3 `csvclima01` (us-east-2) → `LAB_ONS.CORE_ONS` |
 
-O pipeline dbt tem **21 modelos** (13 em `core/`, 8 em `staging/`), **33 testes de
+O pipeline dbt tem **21 modelos** (13 em `core/`, 8 em `staging/`), **32 testes de
 dados** e **98 sources** declaradas.
 
 ```bash
 dbt ls --resource-type model   # 21 modelos
-dbt ls --resource-type test    # 33 testes
+dbt ls --resource-type test    # 32 testes
 ```
 
 ## Architecture
@@ -52,7 +59,7 @@ flowchart LR
     RAW --> DBT[dbt Core 1.10<br/>staging → core]
     DBT --> CORE[(Snowflake<br/>LAB_ONS · CORE_ONS)]
     CORE --> NB[Notebook<br/>features + treino<br/>+ grid search temporal]
-    NB --> ART[app/modelo_RandomForest.joblib<br/>app/features.json]
+    NB -.proveniência não confirmada.-> ART[app/modelo_RandomForest.joblib<br/>app/features.json]
     ART --> APP[Streamlit<br/>app/app.py · porta 8501]
 ```
 
@@ -69,7 +76,14 @@ flowchart LR
 **Ficha completa: [`MODEL_CARD.md`](MODEL_CARD.md)** — dados, features, métricas,
 limitações e reprodutibilidade.
 
-- **Algoritmo:** `RandomForestClassifier` — `n_estimators=600`, `max_depth=8`,
+**Métodos explorados:** classificação supervisionada com Random Forest, comparação
+histórica com XGBoost e uma regressão logística definida no notebook sem resultado
+registrado. O estudo também emprega atributos defasados e agregações temporais,
+validação temporal (`TimeSeriesSplit`), busca de hiperparâmetros definida no notebook e
+explicações com SHAP. A busca não tem saída registrada no notebook; as métricas
+históricas registradas não foram reexecutadas nem validam diretamente o artefato publicado.
+
+- **Algoritmo do artefato:** `RandomForestClassifier` — `n_estimators=600`, `max_depth=8`,
   `min_samples_leaf=5`, `max_features="sqrt"`, `random_state=42`
 - **Saída:** 3 classes — `Baixo = 0`, `Medio = 1`, `Alto = 2`
 - **Features:** 34 (lags de sistema, clima, calendário e flags), **em ordem posicional** —
@@ -146,7 +160,39 @@ pip install pytest==8.3.5
 python -m pytest -q tests
 ```
 
+### Avaliação temporal e reprodução
+
+O notebook é um **registro histórico**, não uma receita reproduzível ou avaliação
+independente: instala dependências com upgrade, usa Snowflake/S3, calcula quantis na
+base inteira antes dos folds, escolhe um fold usando suas classes e faz `bfill` antes
+da separação. Pode sobrescrever arquivos se for executado no diretório errado. Não o
+execute em `app/`; o ambiente e snapshot originais também não estão disponíveis aqui.
+O artefato e o typo de feature documentado no model card permanecem inalterados.
+
+`notebook/temporal_labels.py` oferece um componente experimental separado: recebe um
+DataFrame ordenado e posições de treino e validação, calcula q20/q50 somente no treino
+e aplica cortes fixos aos dois conjuntos. Exige datas estritamente separadas e valores
+finitos; os testes usam dados artificiais somente para verificar comportamento. **O
+notebook histórico não usa esse componente**: ele não corrige suas métricas, seu grid,
+imputação ou outros vazamentos. Não há retreinamento nem novas métricas neste repositório.
+
+Para um novo estudo, preservar snapshot identificável das fontes e versões do ambiente,
+definir janela final intocada antes de qualquer escolha, gerar features com disponibilidade
+comprovada e sem preenchimento reverso, aplicar os cortes em cada treino de fold e na
+validação correspondente, ajustar modelos apenas nos folds anteriores e comparar com
+baseline de classe majoritária e persistência de D-1. Só então avaliar uma vez no holdout
+final com limiares calculados no treino anterior, documentando datas, classes e métricas.
+A amostra `df_demo.csv` não permite reproduzir a base real de treino ou essa avaliação.
+
 ### dbt
+
+O staging de balanço concatena dados de 2023 a 2025, e a fato diária agrega múltiplos
+registros por subsistema e data. Logo, nem `ID_SUBSISTEMA` nem `DIN_INSTANTE` são
+individualmente únicos. O teste agora verifica a combinação `(ID_SUBSISTEMA,
+DIN_INSTANTE)` como hipótese de grão horário; não foi possível confirmar unicidade ou
+duplicatas reais sem Snowflake. Rode `dbt test --select stg_balanco_energia_subsistema`
+com acesso antes de assumir esse contrato; investigue duplicatas de origem e possíveis
+sobreposições entre anos, sem eliminá-las automaticamente.
 
 Use um ambiente separado do app: as dependências transitivas de dbt/Snowflake e
 Streamlit podem entrar em conflito (por exemplo, `protobuf`).
